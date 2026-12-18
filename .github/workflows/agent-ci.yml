@@ -2,13 +2,11 @@ name: Agent CI
 
 on:
   push:
-    paths:
-      - 'agent/**'
-      - '.github/workflows/agent-ci.yml'
+    branches:
+      - main
   pull_request:
-    paths:
-      - 'agent/**'
-      - '.github/workflows/agent-ci.yml'
+    branches:
+      - main
 
 jobs:
   test-and-lint:
@@ -18,16 +16,14 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: agent/go.mod
-          cache-dependency-path: agent/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
 
       - name: Build, vet, and test agent
-        working-directory: agent
         run: |
           CGO_ENABLED=0 go build ./...
           go vet ./...
           go test -v ./...
 
       - name: ShellCheck install.sh
-        run: shellcheck agent/install/install.sh
-
+        run: shellcheck install.sh

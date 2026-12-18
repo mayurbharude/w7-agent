@@ -47,7 +47,7 @@ case "$RAW_ARCH" in
     ;;
 esac
 
-DOWNLOAD_BASE="${W7_DOWNLOAD_BASE:-https://github.com/mayurbharude/W7/releases/latest/download}"
+DOWNLOAD_BASE="${W7_DOWNLOAD_BASE:-https://github.com/mayurbharude/w7-agent/releases/latest/download}"
 DOWNLOAD_BASE="${DOWNLOAD_BASE%/}"
 BIN_NAME="w7-agent-linux-${ARCH}"
 
@@ -118,4 +118,3 @@ EOF
 systemctl daemon-reload
 systemctl enable --now w7-agent
 echo "w7-agent installed and started."
-

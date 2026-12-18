@@ -3,7 +3,7 @@ name: Release W7 Agent
 on:
   push:
     tags:
-      - 'agent-v*'
+      - 'v*'
 
 permissions:
   contents: write
@@ -18,14 +18,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22'
-          cache-dependency-path: agent/go.mod
+          cache-dependency-path: go.sum
 
       - name: Build Linux binaries and checksums
-        working-directory: agent
         run: |
-          VERSION="${GITHUB_REF_NAME#agent-}"
+          VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist
-          go mod tidy
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.Version=${VERSION}" -o dist/w7-agent-linux-amd64 .
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.Version=${VERSION}" -o dist/w7-agent-linux-arm64 .
           (cd dist && sha256sum w7-agent-linux-amd64 w7-agent-linux-arm64 > checksums.txt)
@@ -34,9 +32,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            agent/dist/w7-agent-linux-amd64
-            agent/dist/w7-agent-linux-arm64
-            agent/dist/checksums.txt
+            dist/w7-agent-linux-amd64
+            dist/w7-agent-linux-arm64
+            dist/checksums.txt
 
   docker:
     runs-on: ubuntu-latest
@@ -56,11 +54,10 @@ jobs:
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v6
         with:
-          context: agent
-          file: agent/Dockerfile
+          context: .
+          file: Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/w7-agent:${{ github.ref_name }}
-            ghcr.io/${{ github.repository_owner }}/w7-agent:latest
-
+            ghcr.io/mayurbharude/w7-agent:${{ github.ref_name }}
+            ghcr.io/mayurbharude/w7-agent:latest
