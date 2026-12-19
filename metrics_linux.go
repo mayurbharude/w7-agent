@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -16,6 +17,14 @@ func collectHostMetrics(prev *cpuSample) (HostMetrics, cpuSample, error) {
 
 	hostname, _ := os.Hostname()
 	m.Hostname = hostname
+	m.CPUCores = runtime.NumCPU()
+	m.OSName = "Linux"
+
+	if osReleaseBytes, err := os.ReadFile("/etc/os-release"); err == nil {
+		if name := parseOSReleaseName(string(osReleaseBytes)); name != "" {
+			m.OSName = name
+		}
+	}
 
 	statBytes, err := os.ReadFile("/proc/stat")
 	if err != nil {
@@ -40,6 +49,7 @@ func collectHostMetrics(prev *cpuSample) (HostMetrics, cpuSample, error) {
 			m.RAMTotalBytes = tot
 			m.RAMUsedBytes = used
 		}
+		m.SwapTotalBytes, m.SwapUsedBytes = parseProcSwapMeminfo(string(memBytes))
 	}
 
 	if upBytes, err := os.ReadFile("/proc/uptime"); err == nil {
@@ -105,4 +115,3 @@ func startMetricsLoop(ctx context.Context, sess *tunnelSession) {
 		}
 	}
 }
-
