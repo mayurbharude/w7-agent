@@ -18,22 +18,25 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/mayurbharude/w7-agent/internal/ondemand"
 )
 
 const (
-	frameOpen    byte = 1
-	frameOpenOK  byte = 2
-	frameOpenErr byte = 3
-	frameData    byte = 4
-	frameClose   byte = 5
-	frameHello   byte = 6
+	frameOpen     byte = 1
+	frameOpenOK   byte = 2
+	frameOpenErr  byte = 3
+	frameData     byte = 4
+	frameClose    byte = 5
+	frameHello    byte = 6
+	frameRequest  byte = 11
+	frameResponse byte = 12
 
-	headerBytes       = 5
-	maxStreams        = 64
-	dialTimeout       = 10 * time.Second
-	minBackoff        = 1 * time.Second
-	maxBackoff        = 60 * time.Second
-	readChunkSize     = 32 * 1024
+	headerBytes   = 5
+	maxStreams    = 64
+	dialTimeout   = 10 * time.Second
+	minBackoff    = 1 * time.Second
+	maxBackoff    = 60 * time.Second
+	readChunkSize = 32 * 1024
 )
 
 func encodeFrame(frameType byte, streamID uint32, payload []byte) []byte {
@@ -65,12 +68,14 @@ func buildWSURL(serverURL string) (string, error) {
 }
 
 type tunnelSession struct {
-	conn      *websocket.Conn
-	allowlist *Allowlist
-	writeMu   sync.Mutex
-	streamsMu sync.Mutex
-	streams   map[uint32]net.Conn
-	probeSem  chan struct{}
+	conn        *websocket.Conn
+	allowlist   *Allowlist
+	writeMu     sync.Mutex
+	streamsMu   sync.Mutex
+	streams     map[uint32]net.Conn
+	probeSem    chan struct{}
+	ondemandSem chan struct{}
+	ondemand    *ondemand.Dispatcher
 }
 
 func (s *tunnelSession) writeFrame(ctx context.Context, frameType byte, streamID uint32, payload []byte) error {
@@ -198,10 +203,12 @@ func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) err
 	defer conn.CloseNow()
 
 	sess := &tunnelSession{
-		conn:      conn,
-		allowlist: allowlist,
-		streams:   make(map[uint32]net.Conn),
-		probeSem:  make(chan struct{}, maxConcurrentProbes),
+		conn:        conn,
+		allowlist:   allowlist,
+		streams:     make(map[uint32]net.Conn),
+		probeSem:    make(chan struct{}, maxConcurrentProbes),
+		ondemandSem: make(chan struct{}, 2),
+		ondemand:    ondemand.New(Version),
 	}
 	defer sess.closeAllStreams()
 
@@ -270,8 +277,36 @@ func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) err
 				})
 				_ = sess.writeFrame(ctx, frameProbeRes, 0, busyBytes)
 			}
+		case frameRequest:
+			var req ondemand.Request
+			if err := json.Unmarshal(payload, &req); err != nil {
+				sess.sendOnDemandResponse(ctx, ondemand.Response{
+					OK:    false,
+					Error: "invalid_request",
+				})
+				continue
+			}
+			select {
+			case sess.ondemandSem <- struct{}{}:
+				go func(r ondemand.Request) {
+					defer func() { <-sess.ondemandSem }()
+					res := sess.ondemand.Dispatch(ctx, r)
+					sess.sendOnDemandResponse(ctx, res)
+				}(req)
+			default:
+				sess.sendOnDemandResponse(ctx, ondemand.Response{
+					ID:    req.ID,
+					OK:    false,
+					Error: "busy",
+				})
+			}
 		}
 	}
+}
+
+func (s *tunnelSession) sendOnDemandResponse(ctx context.Context, res ondemand.Response) {
+	payload := ondemand.MarshalResponse(res)
+	_ = s.writeFrame(ctx, frameResponse, 0, payload)
 }
 
 func runTunnelLoop(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) {
@@ -308,4 +343,3 @@ func runTunnelLoop(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) 
 		}
 	}
 }
-
