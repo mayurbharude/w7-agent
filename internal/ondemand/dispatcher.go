@@ -36,6 +36,7 @@ func New(version string) *Dispatcher {
 			},
 			"processes": handleProcesses,
 			"services":  handleServices,
+			"users":     handleUsers,
 		},
 	}
 }
