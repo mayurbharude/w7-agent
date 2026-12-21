@@ -22,7 +22,7 @@ type Response struct {
 	Truncated bool   `json:"truncated,omitempty"`
 }
 
-type handler func(context.Context, json.RawMessage) (any, error)
+type handler func(context.Context, []byte) (any, error)
 
 type Dispatcher struct {
 	handlers map[string]handler
@@ -31,9 +31,11 @@ type Dispatcher struct {
 func New(version string) *Dispatcher {
 	return &Dispatcher{
 		handlers: map[string]handler{
-			"ping": func(context.Context, json.RawMessage) (any, error) {
+			"ping": func(context.Context, []byte) (any, error) {
 				return map[string]string{"version": version}, nil
 			},
+			"processes": handleProcesses,
+			"services":  handleServices,
 		},
 	}
 }
