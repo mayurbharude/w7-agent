@@ -39,6 +39,7 @@ func New(version string) *Dispatcher {
 			"users":       handleUsers,
 			"connections": handleConnections,
 			"auth_events": handleAuthEvents,
+			"logs":        handleLogs,
 		},
 	}
 }
