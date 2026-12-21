@@ -34,9 +34,11 @@ func New(version string) *Dispatcher {
 			"ping": func(context.Context, []byte) (any, error) {
 				return map[string]string{"version": version}, nil
 			},
-			"processes": handleProcesses,
-			"services":  handleServices,
-			"users":     handleUsers,
+			"processes":   handleProcesses,
+			"services":    handleServices,
+			"users":       handleUsers,
+			"connections": handleConnections,
+			"auth_events": handleAuthEvents,
 		},
 	}
 }
