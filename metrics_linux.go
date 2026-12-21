@@ -85,7 +85,7 @@ func collectHostMetrics(prev *cpuSample) (HostMetrics, cpuSample, error) {
 }
 
 func startMetricsLoop(ctx context.Context, sess *tunnelSession) {
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("W7_METRICS")), "false") {
+	if !sess.caps.has("metrics") || strings.EqualFold(strings.TrimSpace(os.Getenv("W7_METRICS")), "false") {
 		return
 	}
 

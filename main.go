@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
@@ -17,6 +18,61 @@ const (
 	defaultEnrollDir = "/etc/w7-agent"
 	defaultDockerDir = "/data"
 )
+
+var capabilityNames = []string{"tunnel", "probe", "metrics", "inspect", "logs", "users"}
+
+type agentCapabilities struct {
+	enabled map[string]bool
+}
+
+func parseAgentCapabilities(value string, isSet bool, enableUsers, disableMetrics bool) (agentCapabilities, error) {
+	enabled := make(map[string]bool, len(capabilityNames))
+	if !isSet {
+		for _, name := range capabilityNames {
+			if name != "users" {
+				enabled[name] = true
+			}
+		}
+	} else if strings.TrimSpace(value) != "" {
+		for _, name := range strings.Split(value, ",") {
+			name = strings.TrimSpace(name)
+			if !isKnownCapability(name) {
+				return agentCapabilities{}, fmt.Errorf("unknown W7_CAPS capability %q", name)
+			}
+			enabled[name] = true
+		}
+	}
+	if enableUsers {
+		enabled["users"] = true
+	}
+	if disableMetrics {
+		delete(enabled, "metrics")
+	}
+	return agentCapabilities{enabled: enabled}, nil
+}
+
+func isKnownCapability(name string) bool {
+	for _, known := range capabilityNames {
+		if name == known {
+			return true
+		}
+	}
+	return false
+}
+
+func (c agentCapabilities) has(name string) bool {
+	return c.enabled[name]
+}
+
+func (c agentCapabilities) names() []string {
+	names := make([]string, 0, len(c.enabled))
+	for _, name := range capabilityNames {
+		if c.has(name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
 
 func main() {
 	log.SetOutput(os.Stdout)
@@ -74,6 +130,16 @@ func cmdRun(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	capsValue, capsSet := os.LookupEnv("W7_CAPS")
+	caps, err := parseAgentCapabilities(
+		capsValue,
+		capsSet,
+		strings.EqualFold(strings.TrimSpace(os.Getenv("W7_ENABLE_USERS")), "true"),
+		strings.EqualFold(strings.TrimSpace(os.Getenv("W7_METRICS")), "false"),
+	)
+	if err != nil {
+		return err
+	}
 
 	envServer := os.Getenv("W7_SERVER")
 	envToken := os.Getenv("W7_TOKEN")
@@ -109,8 +175,7 @@ func cmdRun(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	runTunnelLoop(ctx, cfg, allowlist)
+	runTunnelLoop(ctx, cfg, allowlist, caps)
 	log.Printf("agent stopped")
 	return nil
 }
-

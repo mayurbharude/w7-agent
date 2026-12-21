@@ -61,7 +61,8 @@ docker run -d --name w7-agent --restart unless-stopped \
 | `W7_TOKEN` | One-time enrollment token; exchanged for stored agent credentials. |
 | `W7_ALLOW` | Comma-separated hosts, IPs, or CIDRs; entries may include a port. Empty defaults to loopback and RFC1918 networks. |
 | `W7_METRICS` | Set to `false` to disable Linux host metrics; enabled by default on Linux. |
-| `W7_ENABLE_USERS` | Set to `true` to enable the read-only Users view for this agent; disabled by default. When enabled, the agent reports account metadata and recent/active logins to its enrolled W7 organization. |
+| `W7_CAPS` | Optional comma-separated capabilities: `tunnel`, `probe`, `metrics`, `inspect`, `logs`, `users`. Unset preserves current behavior; when set, only listed capabilities are enabled. Unknown names prevent startup. |
+| `W7_ENABLE_USERS` | Set to `true` to enable the read-only Users view; alternatively, include `users` in `W7_CAPS`. Users remain disabled by default. |
 
 ## Uninstall
 
@@ -88,4 +89,5 @@ docker volume rm w7-agent-data
 6. IPv4 link-local destinations (`169.254.0.0/16`) are always denied.
 7. Probes are fixed HTTP GET, TCP connect, and ICMP checks, subject to the same allowlist.
 8. Linux metrics are read from host procfs; disable collection with `W7_METRICS=false`.
-9. User/account and login details are available only when explicitly enabled with `W7_ENABLE_USERS=true`; the agent reads `/etc/passwd` and `/etc/group` and uses fixed `last` and `who` commands. It never reads `/etc/shadow`.
+9. `W7_CAPS` can disable tunnel forwarding, probes, metrics, and groups of on-demand operations (`inspect`, `logs`, `users`). When unset, current feature behavior is preserved. `W7_METRICS=false` disables metrics even when the `metrics` capability is enabled.
+10. User/account and login details are available only when explicitly enabled with `W7_ENABLE_USERS=true` or `users` in `W7_CAPS`; the agent reads `/etc/passwd` and `/etc/group` and uses fixed `last` and `who` commands. It never reads `/etc/shadow`.

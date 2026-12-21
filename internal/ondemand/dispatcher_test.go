@@ -33,6 +33,23 @@ func TestDispatchUnknownOperation(t *testing.T) {
 	}
 }
 
+func TestDispatchDisabledOperation(t *testing.T) {
+	response := New("test-version", []string{"logs"}).Dispatch(context.Background(), Request{
+		ID: "request-2",
+		Op: "processes",
+	})
+	if response.OK || response.Error != "disabled" {
+		t.Fatalf("response = %#v, want disabled failure", response)
+	}
+}
+
+func TestPingAlwaysEnabled(t *testing.T) {
+	response := New("test-version", []string{}).Dispatch(context.Background(), Request{ID: "ping-2", Op: "ping"})
+	if !response.OK {
+		t.Fatalf("ping response = %#v, want success", response)
+	}
+}
+
 func TestDispatchPing(t *testing.T) {
 	response := New("test-version").Dispatch(context.Background(), Request{ID: "ping-1", Op: "ping"})
 	if !response.OK {

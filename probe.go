@@ -44,6 +44,10 @@ type ProbeResponse struct {
 	Error     string `json:"error,omitempty"`
 }
 
+func disabledProbeResponse(req ProbeRequest) ProbeResponse {
+	return ProbeResponse{ID: req.ID, OK: false, Error: "disabled"}
+}
+
 func clampProbeTimeout(timeoutMs int) time.Duration {
 	if timeoutMs <= 0 {
 		return defaultProbeTimeout
@@ -300,4 +304,3 @@ func probeICMP(ctx context.Context, allowlist *Allowlist, target string) error {
 	}
 	return nil
 }
-

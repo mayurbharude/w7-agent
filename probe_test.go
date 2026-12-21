@@ -96,3 +96,9 @@ func TestHTTPProbesWithAllowlist(t *testing.T) {
 	}
 }
 
+func TestDisabledProbeResponse(t *testing.T) {
+	response := disabledProbeResponse(ProbeRequest{ID: "probe-1"})
+	if response.ID != "probe-1" || response.OK || response.Error != "disabled" {
+		t.Fatalf("disabledProbeResponse() = %#v", response)
+	}
+}

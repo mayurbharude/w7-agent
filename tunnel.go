@@ -76,6 +76,7 @@ type tunnelSession struct {
 	probeSem    chan struct{}
 	ondemandSem chan struct{}
 	ondemand    *ondemand.Dispatcher
+	caps        agentCapabilities
 }
 
 func (s *tunnelSession) writeFrame(ctx context.Context, frameType byte, streamID uint32, payload []byte) error {
@@ -182,7 +183,7 @@ func (s *tunnelSession) pumpTCPToWS(ctx context.Context, streamID uint32, tcpCon
 	}
 }
 
-func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) error {
+func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist, caps agentCapabilities) error {
 	wsURL, err := buildWSURL(cfg.Server)
 	if err != nil {
 		return err
@@ -208,14 +209,16 @@ func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) err
 		streams:     make(map[uint32]net.Conn),
 		probeSem:    make(chan struct{}, maxConcurrentProbes),
 		ondemandSem: make(chan struct{}, 2),
-		ondemand:    ondemand.New(Version),
+		ondemand:    ondemand.New(Version, caps.names()),
+		caps:        caps,
 	}
 	defer sess.closeAllStreams()
 
-	helloBytes, _ := json.Marshal(map[string]string{
+	helloBytes, _ := json.Marshal(map[string]any{
 		"version": Version,
 		"os":      runtime.GOOS,
 		"arch":    runtime.GOARCH,
+		"caps":    caps.names(),
 	})
 	if err := sess.writeFrame(ctx, frameHello, 0, helloBytes); err != nil {
 		return fmt.Errorf("send HELLO: %w", err)
@@ -241,8 +244,15 @@ func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) err
 
 		switch frameType {
 		case frameOpen:
+			if !sess.caps.has("tunnel") {
+				_ = sess.writeFrame(ctx, frameOpenErr, streamID, []byte("disabled"))
+				continue
+			}
 			go sess.handleOpen(ctx, streamID, string(payload))
 		case frameData:
+			if !sess.caps.has("tunnel") {
+				continue
+			}
 			sess.streamsMu.Lock()
 			tcpConn := sess.streams[streamID]
 			sess.streamsMu.Unlock()
@@ -259,6 +269,11 @@ func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) err
 			if err := json.Unmarshal(payload, &req); err != nil {
 				errBytes, _ := json.Marshal(ProbeResponse{OK: false, Error: "invalid probe request JSON"})
 				_ = sess.writeFrame(ctx, frameProbeRes, 0, errBytes)
+				continue
+			}
+			if !sess.caps.has("probe") {
+				out, _ := json.Marshal(disabledProbeResponse(req))
+				_ = sess.writeFrame(ctx, frameProbeRes, 0, out)
 				continue
 			}
 			select {
@@ -309,14 +324,14 @@ func (s *tunnelSession) sendOnDemandResponse(ctx context.Context, res ondemand.R
 	_ = s.writeFrame(ctx, frameResponse, 0, payload)
 }
 
-func runTunnelLoop(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist) {
+func runTunnelLoop(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist, caps agentCapabilities) {
 	backoff := minBackoff
 	for {
 		if ctx.Err() != nil {
 			return
 		}
 		start := time.Now()
-		err := runSession(ctx, cfg, allowlist)
+		err := runSession(ctx, cfg, allowlist, caps)
 		if ctx.Err() != nil {
 			return
 		}

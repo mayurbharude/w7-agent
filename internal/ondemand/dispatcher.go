@@ -3,6 +3,8 @@ package ondemand
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"strings"
 	"time"
 )
 
@@ -26,10 +28,25 @@ type handler func(context.Context, []byte) (any, error)
 
 type Dispatcher struct {
 	handlers map[string]handler
+	caps     map[string]bool
 }
 
-func New(version string) *Dispatcher {
+func New(version string, enabledCapabilities ...[]string) *Dispatcher {
+	caps := make(map[string]bool)
+	if len(enabledCapabilities) == 0 {
+		for _, name := range []string{"inspect", "logs"} {
+			caps[name] = true
+		}
+		if strings.EqualFold(strings.TrimSpace(os.Getenv("W7_ENABLE_USERS")), "true") {
+			caps["users"] = true
+		}
+	} else {
+		for _, name := range enabledCapabilities[0] {
+			caps[name] = true
+		}
+	}
 	return &Dispatcher{
+		caps: caps,
 		handlers: map[string]handler{
 			"ping": func(context.Context, []byte) (any, error) {
 				return map[string]string{"version": version}, nil
@@ -49,6 +66,9 @@ func (d *Dispatcher) Dispatch(parent context.Context, req Request) Response {
 	if !ok {
 		return Response{ID: req.ID, OK: false, Error: "unsupported_op"}
 	}
+	if capability := operationCapability(req.Op); capability != "" && !d.caps[capability] {
+		return Response{ID: req.ID, OK: false, Error: "disabled"}
+	}
 
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
@@ -58,6 +78,19 @@ func (d *Dispatcher) Dispatch(parent context.Context, req Request) Response {
 		return Response{ID: req.ID, OK: false, Error: err.Error()}
 	}
 	return Response{ID: req.ID, OK: true, Data: data}
+}
+
+func operationCapability(op string) string {
+	switch op {
+	case "processes", "services", "connections":
+		return "inspect"
+	case "logs", "auth_events":
+		return "logs"
+	case "users":
+		return "users"
+	default:
+		return ""
+	}
 }
 
 func MarshalResponse(res Response) []byte {

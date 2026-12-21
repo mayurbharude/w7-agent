@@ -2,10 +2,8 @@ package ondemand
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -203,9 +201,6 @@ func parseWho(raw string) []Login {
 
 func handleUsers(ctx context.Context, _ []byte) (any, error) {
 	log.Printf("ondemand users request at %s", time.Now().Format(time.RFC3339Nano))
-	if !strings.EqualFold(strings.TrimSpace(os.Getenv("W7_ENABLE_USERS")), "true") {
-		return nil, errors.New("disabled")
-	}
 	return collectUsers(ctx)
 }
 
