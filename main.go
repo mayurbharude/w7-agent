@@ -19,7 +19,7 @@ const (
 	defaultDockerDir = "/data"
 )
 
-var capabilityNames = []string{"tunnel", "probe", "metrics", "inspect", "logs", "users"}
+var capabilityNames = []string{"tunnel", "probe", "metrics", "inspect", "logs", "users", "scan"}
 
 type agentCapabilities struct {
 	enabled map[string]bool
@@ -29,7 +29,7 @@ func parseAgentCapabilities(value string, isSet bool, enableUsers, disableMetric
 	enabled := make(map[string]bool, len(capabilityNames))
 	if !isSet {
 		for _, name := range capabilityNames {
-			if name != "users" {
+			if name != "users" && name != "scan" {
 				enabled[name] = true
 			}
 		}

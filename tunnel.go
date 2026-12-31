@@ -213,6 +213,7 @@ func runSession(ctx context.Context, cfg *AgentConfig, allowlist *Allowlist, cap
 		caps:        caps,
 	}
 	defer sess.closeAllStreams()
+	defer sess.ondemand.Close()
 
 	helloBytes, _ := json.Marshal(map[string]any{
 		"version": Version,

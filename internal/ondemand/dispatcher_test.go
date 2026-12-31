@@ -43,6 +43,27 @@ func TestDispatchDisabledOperation(t *testing.T) {
 	}
 }
 
+func TestDispatchScanRequiresCapability(t *testing.T) {
+	dispatcher := New("test-version", []string{})
+	response := dispatcher.Dispatch(context.Background(), Request{
+		ID: "scan-1",
+		Op: "scan_start",
+	})
+	if !dispatcher.scan.supported() {
+		if !response.OK {
+			t.Fatalf("unsupported platform response = %#v, want unsupported state", response)
+		}
+		state, ok := response.Data.(scanSnapshot)
+		if !ok || state.State != "unsupported" {
+			t.Fatalf("unsupported platform data = %#v, want unsupported state", response.Data)
+		}
+		return
+	}
+	if response.OK || response.Error != "disabled" {
+		t.Fatalf("response = %#v, want disabled failure", response)
+	}
+}
+
 func TestPingAlwaysEnabled(t *testing.T) {
 	response := New("test-version", []string{}).Dispatch(context.Background(), Request{ID: "ping-2", Op: "ping"})
 	if !response.OK {

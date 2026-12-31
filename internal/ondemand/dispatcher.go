@@ -24,11 +24,27 @@ type Response struct {
 	Truncated bool   `json:"truncated,omitempty"`
 }
 
+type scanSnapshot struct {
+	ScanID     string     `json:"scan_id"`
+	State      string     `json:"state"`
+	StartedAt  *time.Time `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+	Error      string     `json:"error"`
+}
+
+type scanChunk struct {
+	ScanID     string `json:"scan_id"`
+	Data       string `json:"data"`
+	NextOffset int64  `json:"next_offset"`
+	Done       bool   `json:"done"`
+}
+
 type handler func(context.Context, []byte) (any, error)
 
 type Dispatcher struct {
 	handlers map[string]handler
 	caps     map[string]bool
+	scan     *scanManager
 }
 
 func New(version string, enabledCapabilities ...[]string) *Dispatcher {
@@ -45,6 +61,7 @@ func New(version string, enabledCapabilities ...[]string) *Dispatcher {
 			caps[name] = true
 		}
 	}
+	scan := newScanManager()
 	return &Dispatcher{
 		caps: caps,
 		handlers: map[string]handler{
@@ -57,7 +74,11 @@ func New(version string, enabledCapabilities ...[]string) *Dispatcher {
 			"connections": handleConnections,
 			"auth_events": handleAuthEvents,
 			"logs":        handleLogs,
+			"scan_start":  scan.start,
+			"scan_status": scan.status,
+			"scan_result": scan.result,
 		},
+		scan: scan,
 	}
 }
 
@@ -66,12 +87,18 @@ func (d *Dispatcher) Dispatch(parent context.Context, req Request) Response {
 	if !ok {
 		return Response{ID: req.ID, OK: false, Error: "unsupported_op"}
 	}
-	if capability := operationCapability(req.Op); capability != "" && !d.caps[capability] {
+	isScanOperation := req.Op == "scan_start" || req.Op == "scan_status" || req.Op == "scan_result"
+	if capability := operationCapability(req.Op); capability != "" && !d.caps[capability] &&
+		!(isScanOperation && !d.scan.supported()) {
 		return Response{ID: req.ID, OK: false, Error: "disabled"}
 	}
 
-	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
-	defer cancel()
+	ctx := parent
+	if req.Op != "scan_start" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(parent, 8*time.Second)
+		defer cancel()
+	}
 
 	data, err := h(ctx, req.Args)
 	if err != nil {
@@ -88,8 +115,16 @@ func operationCapability(op string) string {
 		return "logs"
 	case "users":
 		return "users"
+	case "scan_start", "scan_status", "scan_result":
+		return "scan"
 	default:
 		return ""
+	}
+}
+
+func (d *Dispatcher) Close() {
+	if d.scan != nil {
+		d.scan.close()
 	}
 }
 

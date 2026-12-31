@@ -17,13 +17,30 @@ func TestParseAgentCapabilitiesUnsetPreservesDefaults(t *testing.T) {
 }
 
 func TestParseAgentCapabilitiesExplicit(t *testing.T) {
-	caps, err := parseAgentCapabilities("logs, inspect,users", true, false, false)
+	caps, err := parseAgentCapabilities("logs, inspect,users,scan", true, false, false)
 	if err != nil {
 		t.Fatalf("parseAgentCapabilities() error = %v", err)
 	}
-	want := []string{"inspect", "logs", "users"}
+	want := []string{"inspect", "logs", "users", "scan"}
 	if got := caps.names(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("capability names = %#v, want %#v", got, want)
+	}
+}
+
+func TestParseAgentCapabilitiesScanIsOptIn(t *testing.T) {
+	caps, err := parseAgentCapabilities("", false, false, false)
+	if err != nil {
+		t.Fatalf("parseAgentCapabilities() error = %v", err)
+	}
+	if caps.has("scan") {
+		t.Fatal("scan is enabled by default")
+	}
+	caps, err = parseAgentCapabilities("scan", true, false, false)
+	if err != nil {
+		t.Fatalf("parseAgentCapabilities() with scan error = %v", err)
+	}
+	if !caps.has("scan") {
+		t.Fatal("scan capability was not enabled")
 	}
 }
 
